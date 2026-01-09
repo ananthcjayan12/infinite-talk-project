@@ -10,16 +10,13 @@ Save the following content as `runpod_infinitetalk_guide.md`.
 
 1. **Create Account:** Sign up at [RunPod.io](https://www.runpod.io/).
 2. **Add Credits:** Go to **Billing**. For this model, I recommend starting with **$10**.
-* *Note:* At $0.44/hr, $10 will give you ~22 hours of GPU time, enough for over 200 reels.
-
+   * *Note:* At $0.44/hr, $10 will give you ~22 hours of GPU time, enough for over 200 reels.
 
 3. **Create a Network Volume (Crucial):**
-* Go to **Storage** -> **Network Volumes** -> **Create**.
-* Name: `ai-models-storage` | Size: `40GB` | Data Center: `US-East-1` (or your preferred).
-* **Cost:** ~$2.80/month (40GB × $0.07/GB)
-* **Why?** This prevents you from having to re-download ~20GB of weights every time you start a new pod.
-
-
+   * Go to **Storage** -> **Network Volumes** -> **Create**.
+   * Name: `ai-models-storage` | Size: `40GB` | Data Center: `US-East-1` (or your preferred).
+   * **Cost:** ~$2.80/month (40GB × $0.07/GB)
+   * **Why?** This prevents you from having to re-download ~20GB of weights every time you start a new pod.
 
 ## 2. Configure SSH Access (One-Time Setup)
 
@@ -66,81 +63,94 @@ Before deploying, set up SSH for easier file transfers:
 5. **Deploy:** Click **Deploy On-Demand**.
    * *Billing starts immediately at ~$0.50/hr for RTX 4090*
 
-## 4. Environment Setup (Terminal)
+## 4. Environment Setup (Run Every Session)
 
-Once the Pod is "Running," click **Connect** -> **Connect to Web Terminal**. Run these commands as a block:
+Since system packages reset when you terminate a pod, run this **every time you start a new pod**:
 
 ```bash
-# 1. Update and install dependencies
+# 1. Update system dependencies
 apt-get update && apt-get install -y ffmpeg libgl1
-cd /workspace
 
-# 2. Setup ComfyUI in your persistent storage
-cd /workspace/storage
-git clone https://github.com/comfyanonymous/ComfyUI.git
-cd ComfyUI
+# 2. Upgrade PyTorch to 2.6 (Required for WanVideo)
+pip install torch==2.6.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
 
-# 3. Install required Custom Nodes for your JSON
-cd custom_nodes
-git clone https://github.com/Kijai/ComfyUI-WanVideoWrapper.git
-git clone https://github.com/Kijai/ComfyUI-KJNodes.git
-git clone https://github.com/Lt.Dr.Data/ComfyUI-VideoHelperSuite.git
-git clone https://github.com/Kijai/ComfyUI-MelBandRoFormer.git
-git clone https://github.com/Kijai/ComfyUI-TeaCache.git # THE SPEED FIX
-
-# 4. Install all Python requirements
-cd /workspace/storage/ComfyUI
-pip install -r requirements.txt
-find custom_nodes -name "requirements.txt" -exec pip install -r {} \;
-pip install flash-attn --no-build-isolation
-
+# 3. Clone ComfyUI (Only needs to be done ONCE, assuming it's on the Network Volume)
+if [ ! -d "/workspace/ComfyUI" ]; then
+    cd /workspace
+    git clone https://github.com/comfyanonymous/ComfyUI.git
+    cd ComfyUI
+    
+    # Custom Nodes
+    cd custom_nodes
+    git clone https://github.com/Kijai/ComfyUI-WanVideoWrapper.git
+    git clone https://github.com/Kijai/ComfyUI-KJNodes.git
+    git clone https://github.com/Lt.Dr.Data/ComfyUI-VideoHelperSuite.git
+    git clone https://github.com/Kijai/ComfyUI-MelBandRoFormer.git
+    
+    # Requirements
+    cd /workspace/ComfyUI
+    pip install -r requirements.txt
+    find custom_nodes -name "requirements.txt" -exec pip install -r {} \;
+    pip install flash-attn --no-build-isolation
+fi
 ```
 
-## 5. Downloading Model Weights
+## 5. Model Weights (Verified Paths)
 
-You must place the files in these exact paths within `/workspace/storage/ComfyUI/models/`:
+We have verified these exact paths and filenames. Ensure your `/workspace/ComfyUI/models` folder matches this:
 
-| Model Type           | Destination Folder                        | Source Hint                                  |
-| -------------------- | ----------------------------------------- | -------------------------------------------- |
-| **Main Model (FP8)** | `diffusion_models/WanVideo/`              | `wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors` |
-| **VAE**              | `vae/WanVideo/`                           | `Wan2_1_VAE_bf16.safetensors`                |
-| **LoRA**             | `loras/WanVideo/`                         | `lightx2v_I2V_14B_480p_cfg_step_distill...`  |
-| **InfiniteTalk**     | `diffusion_models/WanVideo/InfiniteTalk/` | `Wan2_1-InfiniteTalk-Multi_fp8...`           |
-| **Wav2Vec**          | `wav2vec2/`                               | `wav2vec2-chinese-base_fp16.safetensors`     |
+| Component    | Path (inside `models/`)                   | Filename                                                         |
+| ------------ | ----------------------------------------- | ---------------------------------------------------------------- |
+| **VAE**      | `vae/wanvideo/`                           | `Wan2_1_VAE_bf16.safetensors`                                    |
+| **Text Enc** | `text_encoders/`                          | `umt5-xxl-enc-bf16.safetensors`                                  |
+| **Clip Vis** | `clip_vision/`                            | `clip_vision_h.safetensors`                                      |
+| **LoRA**     | `loras/WanVideo/Lightx2v/`                | `lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors` |
+| **Main**     | `diffusion_models/WanVideo/`              | `wan2.1_i2v_480p_14B_fp8_scaled.safetensors`                     |
+| **Infinite** | `diffusion_models/WanVideo/InfiniteTalk/` | `Wan2_1-InfiniteTalk-Multi_fp8_e4m3fn_scaled_KJ.safetensors`     |
+| **Audio**    | `diffusion_models/MelBandRoformer/`       | `MelBandRoformer_fp16.safetensors`                               |
 
-*Tip: Use `wget` or `huggingface-cli` to download these directly into the folders via terminal.*
+## 6. Workflows (Horizontal & Vertical)
 
-## 6. Applying the "15min to 5min" Fix
+We have created two optimized workflows. **Always reload these from your local machine** to avoid path issues.
 
-To fix the slow rendering you experienced, modify your workflow in the ComfyUI interface:
+1.  **Horizontal Video (16:9)** - For YouTube/Web
+    *   **File:** `wanvideo_I2V_InfiniteTalk_MDMZ.json`
+    *   **Resolution:** 832x480
 
-1. **Add TeaCache Node:** Search for `WanVideoTeaCache`. Connect it between the `ModelLoader` and the `Sampler`. Set `rel_l1_thresh` to **0.15**.
-2. **Change Sampler Settings:**
-* **Sampler:** Change from `dpm++_sde` to **`dpmpp_2m`**.
-* **Scheduler:** Use **`karras`**.
+2.  **Vertical Video (9:16)** - For Reels/TikTok/Shorts
+    *   **File:** `For_reels.json`
+    *   **Resolution:** 480x832
+    *   **Note:** We adjusted the global resolution constants to force vertical encoding.
 
+*Note:* Ensure the `WanVideoModelLoader` node is set to `fp16` (not `fp16_fast`) and TeaCache nodes are removed for compatibility.
 
-3. **Ensure Flash Attention:** In the `ModelLoader` node, set `attention_mode` to **`flash_attn`**.
+## 7. Running the Generator
 
-## 7. Running the Workflow
+1.  **Launch Server:**
+    ```bash
+    cd /workspace/ComfyUI
+    python main.py --listen --port 8188
+    ```
+2.  **Connect:** In RunPod Dashboard, click **Connect** -> **Connect to HTTP Service [Port 8188]**.
+3.  **Generate:**
+    *   Drag and drop `For_reels.json` (for vertical).
+    *   Upload your **Input Image** (Headshot) and **Input Audio**.
+    *   Click **Queue Prompt**.
 
-1. **Launch ComfyUI:**
-```bash
-python main.py --listen --port 8188
+## 8. Safe Shutdown & Cost Management
 
-```
+You have a **Network Volume** (`models` and `ComfyUI`), so your data IS SAFE to disconnect.
 
+**To Eliminate Costs:**
+1.  Go to **RunPod Dashboard** -> **Pods**.
+2.  Click **Terminate** (Trash Icon) on your GPU Pod.
+3.  **Confirm Termination.**
 
-2. **Access UI:** In RunPod, click **Connect** -> **HTTP Procedure (Port 8188)**.
-3. **Upload JSON:** Drag and drop your `wanvideo_I2V_InfiniteTalk_MDMZ.json`.
-4. **Upload Assets:** Upload your face photo to the `Load Image` node and your audio to `Load Audio`.
-5. **Queue Prompt:** Hit **Queue Prompt**.
+**Persistence Summary:**
+*   ✅ **Storage Persists:** Your 40GB volume (`ai-models-storage`) stays active ($2.80/month).
+*   ❌ **Compute Deleted:** The pod/GPU is deleted (stops the $0.44/hr charge).
 
-## 8. Shutdown (Cost Saving)
-
-* **Don't just Stop:** "Stopping" a pod still charges you for the GPU reservation in some tiers.
-* **Terminate:** Since your models and ComfyUI are on the **Network Volume**, you can **Terminate** the pod. Next time you start a new GPU, just mount the same volume, and all your files/nodes will be exactly where you left them.
-
----
-
-**Would you like me to create a Python script that you can run on your local machine to automatically upload audio files to the RunPod and start the render?**
+**To Resume Work:**
+1.  Deploy a new pod (same Template + **Attach Network Volume**).
+2.  Run the **Environment Setup** (Step 4) to reinstall system packages.
+3.  Run `python main.py --listen --port 8188`!
