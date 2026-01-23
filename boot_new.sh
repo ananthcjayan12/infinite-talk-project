@@ -14,7 +14,7 @@ if ! python -c "import librosa, einops" 2>/dev/null; then
     echo "⚙️  Installing dependencies (first boot only)..."
     
     # Upgrade PyTorch to 2.6 (required for CVE-2025-32434)
-    pip install --no-cache-dir torch==2.6.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124 > /dev/null 2>&1
+    # pip install --no-cache-dir torch==2.6.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124 > /dev/null 2>&1
     
     # Parallel pip installs
     pip install --no-cache-dir -r requirements.txt > /dev/null 2>&1 &

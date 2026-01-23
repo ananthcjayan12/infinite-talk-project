@@ -1,0 +1,16 @@
+name = "infinitetalk-api"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+
+# R2 bucket for storing uploaded files and generated videos
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "infinitetalk-files"
+
+# Environment variables (set via wrangler secret)
+# RUNPOD_API_KEY - Your RunPod API key
+
+[vars]
+RUNPOD_VOLUME_ID = "lvy6yg6yo3"
+RUNPOD_TEMPLATE_ID = "t2payckvn7"
+GPU_TYPE = "NVIDIA GeForce RTX 4090"
